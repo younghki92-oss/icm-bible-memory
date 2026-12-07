@@ -1,0 +1,19 @@
+{
+  "name": "말씀 쑥쑥 · Word Sprout (국제어린이주일학교 암송)",
+  "short_name": "말씀 쑥쑥",
+  "description": "국제어린이주일학교 하반기 성경 암송 연습 앱 (한국어 개역개정 / English NIV)",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFBF2",
+  "theme_color": "#2F9E66",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
