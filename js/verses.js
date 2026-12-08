@@ -1,4 +1,4 @@
-// International Children's Sunday School (국제어린이주일학교) - Second Half Curriculum (May - December)
+// International Children's Ministry (ICM / 국제어린이주일학교) - Second Half Curriculum (May - December)
 // Note: Default lines are original child-friendly practice summaries so every game works out of the box.
 // Teachers/parents can paste official 개역개정 & NIV verse texts inside the built-in "Verse Editor (본문 입력)"
 // or export/import a JSON file to share with church families.

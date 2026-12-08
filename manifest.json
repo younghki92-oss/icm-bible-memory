@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "말씀 암송 · Bible Memory (국제어린이주일학교)",
-  "short_name": "말씀 암송",
-  "description": "국제어린이주일학교 하반기 성경 암송 연습 앱 (한국어 개역개정 / English NIV)",
+  "name": "ICM 말씀 암송 · Bible Memory",
+  "short_name": "ICM 말씀 암송",
+  "description": "ICM (International Children's Ministry / 국제어린이주일학교) 하반기 성경 암송 연습 앱",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

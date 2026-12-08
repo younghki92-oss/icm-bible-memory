@@ -151,7 +151,7 @@ const TEXT = {
   },
   en: {
     title: 'Bible Memory',
-    sub: 'ICSS (May–Dec)',
+    sub: 'ICM (May–Dec)',
     back: '← Verses',
     homeTitle: 'Pick a verse to practice!',
     homeSub: 'Switch between English NIV & Korean anytime',

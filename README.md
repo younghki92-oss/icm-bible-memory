@@ -1,4 +1,4 @@
-# 말씀 암송 · Bible Memory (국제어린이주일학교 하반기)
+# ICM 말씀 암송 · Bible Memory (International Children's Ministry)
 
 초등학생들이 각 가정에서 핸드폰·태블릿으로 즐겁게 성경 말씀을 암송할 수 있는 모바일 웹 앱(PWA)입니다.
 
