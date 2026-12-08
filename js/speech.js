@@ -174,7 +174,7 @@ export function speakVerse(verses, lang, slow = false, onEnd = null, audioMeta =
   if (canUseBundledAudio) {
     const scopeKey = audioMeta.scope === 'all' ? 'all' : String(audioMeta.scope);
     const suffix = slow ? '-slow' : '';
-    const src = `./audio/${audioMeta.verseId}-${lang}-${scopeKey}${suffix}.mp3`;
+    const src = `./audio/${audioMeta.verseId}-${lang}-${scopeKey}${suffix}.mp3?v=14`;
     const audio = new Audio(src);
     audio.preload = 'auto';
     audio.playbackRate = 1.0;

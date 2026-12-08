@@ -5,6 +5,7 @@ import {
   loadState,
   saveState,
   setBundledCustomTexts,
+  isUsingBundledAudio,
   getAllVerses,
   getVerseEntry,
   parseVerseLines,
@@ -12,7 +13,7 @@ import {
   parseBulkBiblePaste,
   encodeCustomTextsToHash,
   decodeCustomTextsFromHash
-} from './storage.js';
+} from './storage.js?v=14';
 import { playTap, playCorrect, playSoftOops, playCelebrate, launchConfetti } from './sound.js';
 import {
   speakVerse,
@@ -21,7 +22,7 @@ import {
   isVoiceRecognitionSupported,
   startVoiceCheck,
   stopVoiceCheck
-} from './speech.js';
+} from './speech.js?v=14';
 import {
   maskWord,
   normalizeForCompare,
@@ -690,7 +691,7 @@ function renderReadStage(stage) {
     }
     ui.speakingMode = mode;
     renderReadStage(stage);
-    const hasUserOverride = Boolean(state.customTexts && state.customTexts[entry.id] && state.customTexts[entry.id][state.lang]);
+    const hasUserOverride = !isUsingBundledAudio(state, entry.id, state.lang);
     speakVerse(verses, state.lang, mode === 'slow', () => {
       ui.speakingMode = null;
       if (ui.screen === 'practice' && ui.tab === 'read') renderReadStage(stage);

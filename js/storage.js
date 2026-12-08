@@ -73,6 +73,22 @@ export function setBundledCustomTexts(data) {
   bundledCustomTexts = (data && typeof data === 'object') ? data : {};
 }
 
+function normalizeVerseListText(list) {
+  return (list || []).map((v) => String(v.text || '').replace(/\s+/g, ' ').trim()).join(' ');
+}
+
+/**
+ * Returns true if the currently displayed verse text matches our bundled data/verses.json
+ * (meaning our studio neural MP3 audio files match this exact text!).
+ */
+export function isUsingBundledAudio(state, verseId, lang) {
+  const bundled = bundledCustomTexts && bundledCustomTexts[verseId] && bundledCustomTexts[verseId][lang];
+  if (!bundled || !bundled.length) return false;
+  const custom = state.customTexts && state.customTexts[verseId] && state.customTexts[verseId][lang];
+  if (!custom || !custom.length) return true;
+  return normalizeVerseListText(custom) === normalizeVerseListText(bundled);
+}
+
 export function getVerseEntry(state, verseId) {
   const base = DEFAULT_VERSES.find((v) => v.id === verseId) || DEFAULT_VERSES[0];
   const custom = state.customTexts && state.customTexts[verseId];
