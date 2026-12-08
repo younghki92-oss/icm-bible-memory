@@ -1,4 +1,9 @@
-// Natural Voice TTS Engine (with true Slow chunked playback) + Kid-Friendly Speech Recognition
+// Rock-Solid Dual-Layer Audio Engine:
+// 1) Primary: Pre-generated crisp M4A audio (./audio/{id}-{lang}-{scope}.m4a) via HTML5 <audio>
+//    -> Works on EVERY device (iPhone Silent Switch ON, KakaoTalk in-app browser, iOS Safari, Android Chrome, Samsung Internet)
+//    -> Supports crystal-clear pitch-preserved Slow mode (playbackRate = 0.72)!
+// 2) Fallback: Synchronous iOS-safe Web Speech API (for custom-edited verses & single-word playback)
+// + Kid-Friendly Speech Recognition (Web Speech API)
 
 import { buildPhraseChunks } from './utils.js';
 
@@ -6,21 +11,21 @@ const BAD_VOICE_RE = /(albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|ed
 
 const PREFERRED_PATTERNS = {
   ko: [
-    /google.*한국/i,
-    /sunhi/i,
     /yuna.*(enhanced|premium)/i,
     /yuna/i,
     /sora/i,
+    /google.*한국/i,
+    /sunhi/i,
     /seoyeon/i,
     /heami/i,
     /siri/i
   ],
   en: [
+    /samantha.*(enhanced|premium)/i,
+    /samantha/i,
+    /ava|allison|nicky/i,
     /google us english/i,
     /aria|jenny/i,
-    /samantha.*(enhanced|premium)/i,
-    /ava|allison|nicky/i,
-    /samantha/i,
     /alex/i,
     /siri/i,
     /karen|daniel|moira|tessa/i
@@ -28,10 +33,10 @@ const PREFERRED_PATTERNS = {
 };
 
 let cachedVoices = [];
-let playbackToken = 0;
+let activeAudio = null;
 
 function refreshVoices() {
-  if (!('speechSynthesis' in window)) return [];
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const list = window.speechSynthesis.getVoices() || [];
   if (list.length > 0) cachedVoices = list;
   return cachedVoices;
@@ -42,15 +47,21 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = refreshVoices;
 }
 
-export function pickNaturalVoice(lang) {
+export function pickNaturalVoice(lang, preferLocal = true) {
   const voices = refreshVoices();
   if (!voices.length) return null;
 
   const prefix = lang === 'ko' ? 'ko' : 'en';
   const langMatches = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
   const cleanVoices = langMatches.filter((v) => !BAD_VOICE_RE.test(v.name || ''));
-  const pool = cleanVoices.length > 0 ? cleanVoices : langMatches;
+  let pool = cleanVoices.length > 0 ? cleanVoices : langMatches;
   if (!pool.length) return null;
+
+  // On mobile, localService voices are far more reliable than cloud voices
+  if (preferLocal) {
+    const localPool = pool.filter((v) => v.localService);
+    if (localPool.length > 0) pool = localPool;
+  }
 
   const targetLocale = lang === 'ko' ? 'ko-kr' : 'en-us';
   const localePool = pool.filter((v) => v.lang.toLowerCase().startsWith(targetLocale));
@@ -66,104 +77,148 @@ export function pickNaturalVoice(lang) {
 }
 
 export function stopSpeaking() {
-  playbackToken += 1;
-  if ('speechSynthesis' in window) {
+  if (activeAudio) {
     try {
-      window.speechSynthesis.cancel();
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    } catch (_) {}
+    activeAudio = null;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     } catch (_) {}
   }
 }
 
-function speakChunkPromise(text, lang, rate, token) {
-  return new Promise((resolve) => {
-    if (token !== playbackToken || !('speechSynthesis' in window)) {
-      resolve();
-      return;
-    }
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang === 'ko' ? 'ko-KR' : 'en-US';
-    utter.rate = rate;
-    utter.pitch = 1.0;
-
-    const voice = pickNaturalVoice(lang);
-    if (voice) {
-      utter.voice = voice;
-      utter.lang = voice.lang;
-    }
-
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-
-    utter.onend = finish;
-    utter.onerror = finish;
-    window.speechSynthesis.speak(utter);
-  });
-}
-
-function waitMs(ms, token) {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve(token === playbackToken), ms);
-  });
-}
-
 /**
- * Speak verses naturally.
- * In slow mode, uses a noticeably slower rate (0.62–0.65) AND splits into short phrases
- * with clear 420ms breathing pauses so EVERY browser & voice sounds unmistakably slow!
+ * Synchronous iOS-safe Web Speech API fallback (never delays before speak() so user gesture stays valid!).
  */
-export function speakVerse(verses, lang, slow = false, onEnd = null) {
-  stopSpeaking();
-  if (!('speechSynthesis' in window)) {
+function speakViaTtsSync(verses, lang, slow, onEnd) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     if (onEnd) onEnd();
     return false;
   }
 
-  const token = ++playbackToken;
+  const synth = window.speechSynthesis;
+  try {
+    if (synth.paused) synth.resume();
+    if (synth.speaking || synth.pending) synth.cancel();
+  } catch (_) {}
 
-  const run = async () => {
-    // Brief yield after cancel() prevents Chrome/Safari from dropping the next utterance
-    await waitMs(50, token);
-    if (token !== playbackToken) return;
+  const voice = pickNaturalVoice(lang, true);
+  const rate = slow ? (lang === 'ko' ? 0.68 : 0.65) : 0.96;
 
-    if (!slow) {
-      const fullText = verses
-        .map((v) => {
-          const s = (v.text || '').trim();
-          return /[.!?。]$/.test(s) ? s : s + '.';
-        })
-        .join(' ');
-      await speakChunkPromise(fullText, lang, 0.98, token);
-    } else {
-      const rate = lang === 'ko' ? 0.65 : 0.62;
-      const chunks = [];
-      for (const v of verses) {
-        const sub = buildPhraseChunks(v.text, lang);
-        chunks.push(...sub);
+  const chunks = slow
+    ? verses.flatMap((v) => buildPhraseChunks(v.text, lang))
+    : [
+        verses
+          .map((v) => {
+            const s = (v.text || '').trim();
+            return /[.!?。]$/.test(s) ? s : s + '.';
+          })
+          .join(' ')
+      ];
+
+  let retriedDefault = false;
+
+  const queueAll = (useVoice) => {
+    chunks.forEach((text, idx) => {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang === 'ko' ? 'ko-KR' : 'en-US';
+      utter.rate = rate;
+      utter.pitch = 1.0;
+      if (useVoice) {
+        utter.voice = useVoice;
+        utter.lang = useVoice.lang;
       }
-      for (let i = 0; i < chunks.length; i++) {
-        if (token !== playbackToken) return;
-        await speakChunkPromise(chunks[i], lang, rate, token);
-        if (token !== playbackToken) return;
-        if (i < chunks.length - 1) {
-          await waitMs(420, token);
+
+      if (idx === chunks.length - 1) {
+        utter.onend = () => { if (onEnd) onEnd(); };
+      }
+      utter.onerror = () => {
+        if (useVoice && !retriedDefault) {
+          retriedDefault = true;
+          try { synth.cancel(); } catch (_) {}
+          queueAll(null);
+        } else if (idx === chunks.length - 1 && onEnd) {
+          onEnd();
         }
-      }
-    }
+      };
 
-    if (token === playbackToken && onEnd) onEnd();
+      synth.speak(utter);
+    });
   };
 
-  run();
+  queueAll(voice);
   return true;
+}
+
+/**
+ * Speak verses using pre-generated crisp M4A audio (universal iPhone/Android/KakaoTalk support!)
+ * with seamless fallback to synchronous Web Speech API if custom-edited or offline missing.
+ */
+export function speakVerse(verses, lang, slow = false, onEnd = null, audioMeta = null) {
+  stopSpeaking();
+
+  const canUseBundledAudio =
+    audioMeta &&
+    audioMeta.verseId &&
+    !audioMeta.hasUserOverride &&
+    typeof Audio !== 'undefined';
+
+  if (canUseBundledAudio) {
+    const scopeKey = audioMeta.scope === 'all' ? 'all' : String(audioMeta.scope);
+    const src = `./audio/${audioMeta.verseId}-${lang}-${scopeKey}.m4a`;
+    const audio = new Audio(src);
+    audio.preload = 'auto';
+    audio.playbackRate = slow ? 0.72 : 1.0;
+    if ('preservesPitch' in audio) audio.preservesPitch = true;
+    if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+    if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true;
+
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (activeAudio === audio) activeAudio = null;
+      if (onEnd) onEnd();
+    };
+
+    audio.onended = done;
+    audio.onerror = () => {
+      if (activeAudio === audio) activeAudio = null;
+      if (!finished) {
+        finished = true;
+        speakViaTtsSync(verses, lang, slow, onEnd);
+      }
+    };
+
+    activeAudio = audio;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (activeAudio === audio) activeAudio = null;
+        if (!finished) {
+          finished = true;
+          speakViaTtsSync(verses, lang, slow, onEnd);
+        }
+      });
+    }
+    return true;
+  }
+
+  return speakViaTtsSync(verses, lang, slow, onEnd);
 }
 
 export function speakSingleWord(word, lang) {
   if (!word) return;
-  speakVerse([{ text: word }], lang, true);
+  stopSpeaking();
+  speakViaTtsSync([{ text: word }], lang, true, null);
 }
 
 // ============================================================================

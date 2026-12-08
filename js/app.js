@@ -690,10 +690,11 @@ function renderReadStage(stage) {
     }
     ui.speakingMode = mode;
     renderReadStage(stage);
+    const hasUserOverride = Boolean(state.customTexts && state.customTexts[entry.id] && state.customTexts[entry.id][state.lang]);
     speakVerse(verses, state.lang, mode === 'slow', () => {
       ui.speakingMode = null;
       if (ui.screen === 'practice' && ui.tab === 'read') renderReadStage(stage);
-    });
+    }, { verseId: entry.id, scope: ui.scope, hasUserOverride });
   };
 
   stage.querySelector('#btn-listen-normal').onclick = () => startPlay('normal');

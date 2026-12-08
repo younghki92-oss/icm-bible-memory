@@ -35,6 +35,8 @@ html, body {
   color: var(--text);
   font-family: var(--font-body);
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -94,6 +96,9 @@ button, textarea {
   font-size: 0.76rem;
   color: var(--muted);
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .back-btn {
@@ -176,9 +181,10 @@ button, textarea {
   gap: 14px;
 }
 
-@media (max-width: 390px) {
+@media (max-width: 460px) {
   .month-grid {
     grid-template-columns: 1fr;
+    gap: 10px;
   }
 }
 
@@ -654,6 +660,9 @@ button, textarea {
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 4px 0 var(--border);
+  max-width: 100%;
+  text-align: left;
+  word-break: keep-all;
 }
 
 .tile:active {
@@ -1099,4 +1108,182 @@ button, textarea {
 @keyframes confettiFall {
   0% { transform: translateY(0) rotate(0deg); opacity: 1; }
   100% { transform: translateY(96vh) rotate(620deg); opacity: 0; }
+}
+
+/* ==========================================================================
+   Narrow Screens & Galaxy Z Fold Cover Screen (<= 460px & <= 360px)
+   ========================================================================== */
+@media (max-width: 460px) {
+  .topbar {
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .topbar-left > div {
+    min-width: 0;
+  }
+
+  .app-logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .app-title {
+    font-size: 1.08rem;
+    white-space: nowrap;
+  }
+
+  .app-sub {
+    font-size: 0.7rem;
+  }
+
+  .back-btn {
+    padding: 7px 11px;
+    font-size: 0.84rem;
+  }
+
+  .lang-toggle {
+    padding: 3px;
+  }
+
+  .lang-btn {
+    padding: 6px 11px;
+    font-size: 0.78rem;
+  }
+
+  .main {
+    padding: 14px 12px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .home-intro h2 {
+    font-size: 1.2rem;
+  }
+
+  .home-intro p {
+    font-size: 0.82rem;
+  }
+
+  .month-card {
+    padding: 14px 14px;
+    border-radius: 18px;
+  }
+
+  .month-ref {
+    font-size: 1.15rem;
+  }
+
+  .practice-ref {
+    font-size: 1.35rem;
+  }
+
+  .mode-tabs {
+    gap: 5px;
+  }
+
+  .mode-tab {
+    padding: 8px 2px;
+    font-size: 0.74rem;
+    border-radius: 14px;
+    min-width: 0;
+  }
+
+  .mode-tab .tab-ico {
+    font-size: 1.15rem;
+  }
+
+  .audio-row {
+    gap: 8px;
+  }
+
+  .audio-row .btn {
+    padding: 11px 8px;
+    font-size: 0.88rem;
+    min-height: 46px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .verse-card {
+    padding: 18px 15px;
+    border-radius: 18px;
+  }
+
+  .verse-body {
+    font-size: 1.16rem;
+    line-height: 1.85;
+  }
+
+  .word-guide-card {
+    padding: 14px 12px;
+    border-radius: 18px;
+  }
+
+  /* 2x2 clean grid instead of 4 squished columns on narrow cover screens */
+  .hide-bar {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .hide-btn {
+    padding: 10px 8px;
+    font-size: 0.84rem;
+  }
+
+  .tile {
+    padding: 10px 13px;
+    font-size: 0.94rem;
+  }
+
+  .mic-btn {
+    min-height: 56px;
+    font-size: 1.02rem;
+  }
+
+  .result-words {
+    font-size: 1.06rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .topbar {
+    padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+    gap: 6px;
+  }
+
+  .app-logo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .app-title {
+    font-size: 0.98rem;
+  }
+
+  .app-sub {
+    display: none;
+  }
+
+  .lang-btn {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+  }
+
+  .audio-row .btn {
+    font-size: 0.82rem;
+    padding: 10px 6px;
+  }
+
+  .mode-tab {
+    font-size: 0.69rem;
+  }
+
+  .verse-body {
+    font-size: 1.08rem;
+  }
 }
