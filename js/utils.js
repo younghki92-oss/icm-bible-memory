@@ -83,9 +83,12 @@ export function stripPunctuation(token) {
 
 /**
  * Split text into words preserving leading/trailing punctuation per token.
+ * Also splits words joined by em-dash/en-dash (e.g. "faith—and" -> "faith—", "and")
+ * so spoken voice check and First Letters work accurately on NIV punctuation!
  */
 export function tokenizeWords(text) {
-  const rawTokens = (text || '').trim().split(/\s+/).filter(Boolean);
+  const spaced = (text || '').replace(/([A-Za-z가-힣0-9])([—–])([A-Za-z가-힣0-9])/g, '$1$2 $3');
+  const rawTokens = spaced.trim().split(/\s+/).filter(Boolean);
   return rawTokens.map((raw, index) => {
     const match = raw.match(/^([“”‘’"'(\[—–\-]*)(.*?)([“”‘’"').,;!?\]—–\-]*)$/);
     const prefix = match ? match[1] : '';

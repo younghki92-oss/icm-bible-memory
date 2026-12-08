@@ -220,13 +220,57 @@ export function speakSingleWord(word, lang) {
 }
 
 // ============================================================================
-// Kid-Friendly Speech Recognition (with seamless pause-restart while listening)
+// Kid-Friendly Speech Recognition (Android Chrome duplication-proof!)
 // ============================================================================
 let activeRec = null;
 let wantListening = false;
-let accumulatedFinal = '';
+let committedSegments = [];
 let latestCombined = '';
 let stopCallback = null;
+
+function normSeg(str) {
+  return (str || '').toLowerCase().replace(/[“”‘’"'.,;:!?—–\-()\[\]·]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Deduplicates Android Chrome's cumulative progressive results within one recognition session
+ * (e.g. "for", "for it", "for it is", "for it is by Grace") WITHOUT ever dropping distinct
+ * parallel clauses like John 1:1 ("and the Word was with God" / "and the Word was God")
+ * or Isaiah 33:22 ("the Lord is our judge" / "the Lord is our lawgiver" / "the Lord is our king").
+ */
+export function mergeSpeechSegments(segments) {
+  const kept = [];
+
+  for (const raw of segments) {
+    const seg = (raw || '').replace(/\s+/g, ' ').trim();
+    const nSeg = normSeg(seg);
+    if (!nSeg) continue;
+
+    if (kept.length === 0) {
+      kept.push(seg);
+      continue;
+    }
+
+    const prev = kept[kept.length - 1];
+    const nPrev = normSeg(prev);
+
+    // 1. Exact duplicate or shorter prefix regression within the same utterance -> skip
+    if (nSeg === nPrev || nPrev.startsWith(nSeg + ' ')) {
+      continue;
+    }
+
+    // 2. Strict progressive prefix extension (Android Chrome bug!) -> replace previous with extended version
+    if (nSeg.startsWith(nPrev + ' ') || (nSeg.startsWith(nPrev) && nSeg.length > nPrev.length)) {
+      kept[kept.length - 1] = seg;
+      continue;
+    }
+
+    // 3. Genuine distinct clause -> keep both!
+    kept.push(seg);
+  }
+
+  return kept;
+}
 
 export function isVoiceRecognitionSupported() {
   return typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -242,32 +286,45 @@ export function startVoiceCheck(lang, { onUpdate, onStop, onError }) {
     return false;
   }
 
+  const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+
   wantListening = true;
-  accumulatedFinal = '';
+  committedSegments = [];
   latestCombined = '';
   stopCallback = onStop;
 
   const launch = () => {
     const rec = new SR();
     rec.lang = lang === 'ko' ? 'ko-KR' : 'en-US';
-    rec.continuous = true;
+    // Android Chrome has a well-known bug duplicating progressive results when continuous=true.
+    // Using continuous=false on Android with seamless auto-restart avoids duplicate bursts cleanly!
+    rec.continuous = !isAndroid;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
-    let sessionFinal = '';
+    let sessionFinals = [];
 
     rec.onresult = (event) => {
+      const finals = [];
       let interim = '';
-      sessionFinal = '';
+
       for (let i = 0; i < event.results.length; i++) {
-        const piece = event.results[i][0].transcript;
+        const piece = (event.results[i][0].transcript || '').trim();
+        if (!piece) continue;
         if (event.results[i].isFinal) {
-          sessionFinal += piece + ' ';
+          finals.push(piece);
         } else {
-          interim += piece;
+          interim = piece;
         }
       }
-      latestCombined = (accumulatedFinal + ' ' + sessionFinal + interim).replace(/\s+/g, ' ').trim();
+
+      sessionFinals = mergeSpeechSegments(finals);
+      const currentSession = mergeSpeechSegments([
+        ...sessionFinals,
+        ...(interim ? [interim] : [])
+      ]);
+
+      latestCombined = [...committedSegments, ...currentSession].join(' ').replace(/\s+/g, ' ').trim();
       if (onUpdate) onUpdate(latestCombined);
     };
 
@@ -281,23 +338,31 @@ export function startVoiceCheck(lang, { onUpdate, onStop, onError }) {
     };
 
     rec.onend = () => {
-      if (sessionFinal.trim()) {
-        accumulatedFinal = (accumulatedFinal + ' ' + sessionFinal).replace(/\s+/g, ' ').trim();
+      if (sessionFinals.length > 0) {
+        committedSegments.push(...sessionFinals);
+        latestCombined = committedSegments.join(' ').replace(/\s+/g, ' ').trim();
       }
       if (wantListening) {
-        try {
-          launch();
-        } catch (_) {
-          wantListening = false;
-          activeRec = null;
-          if (stopCallback) stopCallback(latestCombined || accumulatedFinal);
-        }
+        setTimeout(() => {
+          if (!wantListening) return;
+          try {
+            launch();
+          } catch (_) {
+            wantListening = false;
+            activeRec = null;
+            if (stopCallback) {
+              const cb = stopCallback;
+              stopCallback = null;
+              cb(latestCombined);
+            }
+          }
+        }, isAndroid ? 120 : 40);
       } else {
         activeRec = null;
         if (stopCallback) {
           const cb = stopCallback;
           stopCallback = null;
-          cb(latestCombined || accumulatedFinal);
+          cb(latestCombined);
         }
       }
     };
@@ -327,12 +392,12 @@ export function stopVoiceCheck(triggerCallback = true) {
       if (triggerCallback && stopCallback) {
         const cb = stopCallback;
         stopCallback = null;
-        cb(latestCombined || accumulatedFinal);
+        cb(latestCombined);
       }
     }
   } else if (triggerCallback && stopCallback) {
     const cb = stopCallback;
     stopCallback = null;
-    cb(latestCombined || accumulatedFinal);
+    cb(latestCombined);
   }
 }

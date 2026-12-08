@@ -22,7 +22,7 @@ import {
   isVoiceRecognitionSupported,
   startVoiceCheck,
   stopVoiceCheck
-} from './speech.js?v=14';
+} from './speech.js?v=15';
 import {
   maskWord,
   normalizeForCompare,
@@ -32,7 +32,7 @@ import {
   shuffleArray,
   evaluateSpokenRecitation,
   escapeHtml
-} from './utils.js';
+} from './utils.js?v=15';
 
 // ============================================================================
 // State
