@@ -67,21 +67,33 @@ export function saveState(state) {
   }
 }
 
+let bundledCustomTexts = {};
+
+export function setBundledCustomTexts(data) {
+  bundledCustomTexts = (data && typeof data === 'object') ? data : {};
+}
+
 export function getVerseEntry(state, verseId) {
   const base = DEFAULT_VERSES.find((v) => v.id === verseId) || DEFAULT_VERSES[0];
   const custom = state.customTexts && state.customTexts[verseId];
+  const bundled = bundledCustomTexts && bundledCustomTexts[verseId];
+  const koVerses = (custom && custom.ko && custom.ko.length)
+    ? custom.ko
+    : (bundled && bundled.ko && bundled.ko.length)
+      ? bundled.ko
+      : base.ko.verses;
+  const enVerses = (custom && custom.en && custom.en.length)
+    ? custom.en
+    : (bundled && bundled.en && bundled.en.length)
+      ? bundled.en
+      : base.en.verses;
+
   return {
     ...base,
-    isCustomKo: Boolean(custom && custom.ko && custom.ko.length),
-    isCustomEn: Boolean(custom && custom.en && custom.en.length),
-    ko: {
-      ...base.ko,
-      verses: (custom && custom.ko && custom.ko.length) ? custom.ko : base.ko.verses
-    },
-    en: {
-      ...base.en,
-      verses: (custom && custom.en && custom.en.length) ? custom.en : base.en.verses
-    }
+    isCustomKo: koVerses !== base.ko.verses,
+    isCustomEn: enVerses !== base.en.verses,
+    ko: { ...base.ko, verses: koVerses },
+    en: { ...base.en, verses: enVerses }
   };
 }
 

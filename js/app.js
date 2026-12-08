@@ -4,6 +4,7 @@ import { DEFAULT_VERSES, GLOSSARY } from './verses.js';
 import {
   loadState,
   saveState,
+  setBundledCustomTexts,
   getAllVerses,
   getVerseEntry,
   parseVerseLines,
@@ -1302,11 +1303,23 @@ function render() {
   renderModal();
 }
 
-render();
-
-if (showImportedToast) {
-  setTimeout(() => showToast(t('importedToast')), 350);
+async function boot() {
+  try {
+    const res = await fetch('./data/verses.json?v=10');
+    if (res.ok) {
+      const bundled = await res.json();
+      setBundledCustomTexts(bundled);
+    }
+  } catch (_) {
+    // Fallback smoothly if bundled data file is unavailable
+  }
+  render();
+  if (showImportedToast) {
+    setTimeout(() => showToast(t('importedToast')), 350);
+  }
 }
+
+boot();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
