@@ -1,6 +1,6 @@
 // 국제어린이주일학교 하반기 말씀 암송 (초등학생용 초간단 버전 + 음성 인식 채점)
 
-import { DEFAULT_VERSES } from './verses.js';
+import { DEFAULT_VERSES, GLOSSARY } from './verses.js';
 import {
   loadState,
   saveState,
@@ -57,6 +57,8 @@ const ui = {
   scope: 'all',         // 'all' | 0 | 1 | 2
   speakingMode: null,   // null | 'normal' | 'slow'
   hideLevel: 0,         // 0: show all, 1: hide some, 2: initials/first-letter, 3: hide all
+  showWordGuide: true,
+  activeGlossKey: null,
   peekedSet: new Set(),
   hideIndices: new Set(),
   puzzle: null,
@@ -101,6 +103,10 @@ const TEXT = {
     hide2: '🔤 초성 힌트',
     hide3: '🙈 다 가리기',
     peekTip: '가려진 단어를 톡 누르면 살짝 볼 수 있어요!',
+    wordGuideTitle: '💡 쉬운 단어 풀이',
+    wordGuideShow: '💡 쉬운 단어 풀이 보기',
+    wordGuideHide: '숨기기',
+    wordGuideTapTip: '점선 단어를 누르면 뜻이 반짝여요!',
     readCompleteBtn: '⭐ 다 읽었어요!',
     readDoneToast: '잘 읽었어요! 별 1개 획득 ⭐',
     puzzleTip: '아래 말씀 블록을 순서대로 눌러 보세요!',
@@ -171,6 +177,10 @@ const TEXT = {
     hide2: '🔤 First Letters',
     hide3: '🙈 Hide All',
     peekTip: 'Tap any hidden word to peek!',
+    wordGuideTitle: '💡 Easy Word Helper',
+    wordGuideShow: '💡 Show Word Helper',
+    wordGuideHide: 'Hide',
+    wordGuideTapTip: 'Tap underlined words to highlight their meaning!',
     readCompleteBtn: '⭐ I Read It!',
     readDoneToast: 'Great reading! Earned a Star ⭐',
     puzzleTip: 'Tap the blocks in order to build the verse!',
@@ -302,6 +312,7 @@ function stopAudioAndMic() {
 function initTabState() {
   stopAudioAndMic();
   ui.peekedSet = new Set();
+  ui.activeGlossKey = null;
 
   const { ld } = getScopedData();
   if ((ui.tab === 'blocks' || ui.tab === 'blanks') && ui.scope === 'all' && ld.verses.length > 1) {
@@ -541,16 +552,56 @@ function renderPractice() {
   else renderSpeakStage(stage);
 }
 
-// --- Tab 1: Read, Natural Voice Listen & Progressive Word Hiding ---
+function findGlossaryMatch(coreWord, lang, verseId) {
+  const dict = GLOSSARY[lang] || {};
+  const clean = normalizeForCompare(coreWord, lang);
+  if (!clean) return null;
+
+  // Keep John 1:1 special '말씀' / 'Word' definition scoped to December (John 1:1)
+  if ((clean.startsWith('말씀') || clean === 'word') && verseId !== 'dec') {
+    return null;
+  }
+
+  if (dict[clean]) return { key: clean, def: dict[clean] };
+
+  if (lang === 'ko') {
+    if (/^뜻($|을|이|은|에|으로|이니)/.test(clean) && dict['뜻']) {
+      return { key: '뜻', def: dict['뜻'] };
+    }
+    const keys = Object.keys(dict).filter((k) => k.length >= 2).sort((a, b) => b.length - a.length);
+    for (const k of keys) {
+      if (k === '말씀' && verseId !== 'dec') continue;
+      if (clean.startsWith(k)) return { key: k, def: dict[k] };
+    }
+  }
+  return null;
+}
+
+// --- Tab 1: Read, Natural Voice Listen, Easy Word Helper & Progressive Hiding ---
 function renderReadStage(stage) {
-  const { entry, verses } = getScopedData();
+  const { entry, ld, verses } = getScopedData();
+
+  const foundGlossary = [];
+  const seenKeys = new Set();
+  const guideVisible = ui.hideLevel === 0 && ui.showWordGuide;
 
   let globalWordIdx = 0;
   const verseHtml = verses.map((v) => {
     const tokens = tokenizeWords(v.text);
     const wordsHtml = tokens.map((tok) => {
       const idx = globalWordIdx++;
-      if (ui.hideLevel === 0) return escapeHtml(tok.raw);
+      if (ui.hideLevel === 0) {
+        const gm = findGlossaryMatch(tok.core, state.lang, entry.id);
+        if (gm) {
+          if (!seenKeys.has(gm.key)) {
+            seenKeys.add(gm.key);
+            foundGlossary.push({ key: gm.key, display: tok.core, def: gm.def });
+          }
+          const isAct = ui.activeGlossKey === gm.key;
+          return `${escapeHtml(tok.prefix)}<span class="gloss-hit ${isAct ? 'active' : ''}" data-gkey="${escapeHtml(gm.key)}">${escapeHtml(tok.core)}</span>${escapeHtml(tok.suffix)}`;
+        }
+        return escapeHtml(tok.raw);
+      }
 
       const shouldHide = ui.hideLevel >= 2 || ui.hideIndices.has(idx);
       if (!shouldHide) return escapeHtml(tok.raw);
@@ -569,6 +620,9 @@ function renderReadStage(stage) {
     return `<span class="v-num">${v.num}</span>${wordsHtml}`;
   }).join('<br/>');
 
+  const hasGuideContent = Boolean(ld.context || foundGlossary.length > 0);
+  const showSideCard = guideVisible && hasGuideContent;
+
   stage.innerHTML = `
     <div class="audio-row">
       <button class="btn ${ui.speakingMode === 'normal' ? 'btn-gold' : 'btn-primary'}" style="flex:1;" id="btn-listen-normal">
@@ -579,8 +633,39 @@ function renderReadStage(stage) {
       </button>
     </div>
 
-    <div class="verse-card">
-      <div class="verse-body">${verseHtml}</div>
+    ${ui.hideLevel === 0 && hasGuideContent && !ui.showWordGuide ? `
+      <div class="guide-toggle-row">
+        <button class="link-btn" id="btn-show-guide">${escapeHtml(t('wordGuideShow'))}</button>
+      </div>
+    ` : ''}
+
+    <div class="read-layout ${showSideCard ? 'with-guide' : ''}">
+      <div class="verse-card">
+        <div class="verse-body">${verseHtml}</div>
+        ${ui.hideLevel === 0 && foundGlossary.length > 0 ? `
+          <div style="font-size:0.78rem; color:var(--muted); margin-top:12px; font-weight:700;">✨ ${escapeHtml(t('wordGuideTapTip'))}</div>
+        ` : ''}
+      </div>
+
+      ${showSideCard ? `
+        <aside class="word-guide-card" aria-label="Word explanations">
+          <div class="word-guide-head">
+            <h3 class="word-guide-title">${escapeHtml(t('wordGuideTitle'))}</h3>
+            <button class="link-btn" style="padding:3px 9px; font-size:0.74rem;" id="btn-hide-guide">${escapeHtml(t('wordGuideHide'))}</button>
+          </div>
+          ${ld.context ? `<div class="easy-summary">${escapeHtml(ld.context)}</div>` : ''}
+          ${foundGlossary.length > 0 ? `
+            <div class="gloss-list">
+              ${foundGlossary.map((g) => `
+                <button class="gloss-item ${ui.activeGlossKey === g.key ? 'active' : ''}" data-gcard="${escapeHtml(g.key)}">
+                  <span class="gloss-term">${escapeHtml(g.key)}</span>
+                  <div class="gloss-def">${escapeHtml(g.def)}</div>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </aside>
+      ` : ''}
     </div>
 
     <div class="hide-bar">
@@ -613,11 +698,52 @@ function renderReadStage(stage) {
   stage.querySelector('#btn-listen-normal').onclick = () => startPlay('normal');
   stage.querySelector('#btn-listen-slow').onclick = () => startPlay('slow');
 
+  const showGuideBtn = stage.querySelector('#btn-show-guide');
+  if (showGuideBtn) {
+    showGuideBtn.onclick = () => {
+      playTap(true);
+      ui.showWordGuide = true;
+      renderReadStage(stage);
+    };
+  }
+  const hideGuideBtn = stage.querySelector('#btn-hide-guide');
+  if (hideGuideBtn) {
+    hideGuideBtn.onclick = () => {
+      playTap(true);
+      ui.showWordGuide = false;
+      renderReadStage(stage);
+    };
+  }
+
+  stage.querySelectorAll('[data-gkey]').forEach((el) => {
+    el.onclick = () => {
+      playTap(true);
+      const key = el.dataset.gkey;
+      ui.activeGlossKey = ui.activeGlossKey === key ? null : key;
+      ui.showWordGuide = true;
+      renderReadStage(stage);
+      if (ui.activeGlossKey) {
+        const card = stage.querySelector(`[data-gcard="${CSS.escape(ui.activeGlossKey)}"]`);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    };
+  });
+
+  stage.querySelectorAll('[data-gcard]').forEach((el) => {
+    el.onclick = () => {
+      playTap(true);
+      const key = el.dataset.gcard;
+      ui.activeGlossKey = ui.activeGlossKey === key ? null : key;
+      renderReadStage(stage);
+    };
+  });
+
   stage.querySelectorAll('[data-hide]').forEach((btn) => {
     btn.onclick = () => {
       playTap(true);
       ui.hideLevel = parseInt(btn.dataset.hide, 10);
       ui.peekedSet = new Set();
+      ui.activeGlossKey = null;
       renderReadStage(stage);
     };
   });
