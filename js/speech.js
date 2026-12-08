@@ -173,13 +173,11 @@ export function speakVerse(verses, lang, slow = false, onEnd = null, audioMeta =
 
   if (canUseBundledAudio) {
     const scopeKey = audioMeta.scope === 'all' ? 'all' : String(audioMeta.scope);
-    const src = `./audio/${audioMeta.verseId}-${lang}-${scopeKey}.m4a`;
+    const suffix = slow ? '-slow' : '';
+    const src = `./audio/${audioMeta.verseId}-${lang}-${scopeKey}${suffix}.mp3`;
     const audio = new Audio(src);
     audio.preload = 'auto';
-    audio.playbackRate = slow ? 0.72 : 1.0;
-    if ('preservesPitch' in audio) audio.preservesPitch = true;
-    if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
-    if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true;
+    audio.playbackRate = 1.0;
 
     let finished = false;
     const done = () => {
