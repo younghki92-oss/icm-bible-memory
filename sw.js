@@ -1,4 +1,4 @@
-const CACHE_NAME = 'icss-bible-memory-v8';
+const CACHE_NAME = 'icss-bible-memory-v9';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
